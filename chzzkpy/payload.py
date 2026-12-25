@@ -63,6 +63,21 @@ class Payload:
             )
         return encoded_payload
 
+    @staticmethod
+    def _text_packet_end(text: str, start: int, length: int) -> int:
+        """Returns the index in ``text`` where a packet of ``length`` ends.
+
+        Engine.IO counts a text packet the way JavaScript does, in UTF-16 code units:
+        a character outside the BMP (e.g. an emoji) is one character here but counts as two.
+        """
+        end = start
+        while length > 0 and end < len(text):
+            length -= 2 if text[end] > "\uffff" else 1
+            end += 1
+        if length < 0:
+            raise ValueError("Invalid payload: packet length splits a character")
+        return end
+
     @classmethod
     def decode(cls, encoded_payload: bytes):
         if len(encoded_payload) == 0:
@@ -87,13 +102,12 @@ class Payload:
                 if not raw_content_length.isdigit():
                     raise ValueError("Invalid payload: missing packet length")
 
-                # The length counts the characters of the packet, not its bytes.
                 index = separator + 1
-                content_length = int(raw_content_length)
-                packets.append(
-                    Packet.decode(encoded_payload[index : index + content_length])
+                end = cls._text_packet_end(
+                    encoded_payload, index, int(raw_content_length)
                 )
-                index += content_length
+                packets.append(Packet.decode(encoded_payload[index:end]))
+                index = end
         else:
             while index < len(encoded_payload):
                 is_binrary = int(encoded_payload[index])

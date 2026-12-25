@@ -53,6 +53,14 @@ def event_packet(name: str, data=None, packet_id=None) -> Packet:
     )
 
 
+def text_payload(*packets: str) -> bytes:
+    """Frame packets in the text format the way the JavaScript server does: the length is
+    the `length` of the string, which counts UTF-16 code units."""
+    return "".join(
+        f"{len(packet.encode('utf-16-le')) // 2}:{packet}" for packet in packets
+    ).encode("utf-8")
+
+
 class ShortTimeoutAsyncio:
     """asyncio as the gateway module sees it, with its 5 second handshake timeout cut.
 
@@ -490,9 +498,7 @@ class TestPollingTransport:
         events = Recorder()
         first = '42["chat","안녕 👋"]'
         second = '42["chat",{"n":2}]'
-        mock_server._poll_raw_bodies = [
-            f"{len(first)}:{first}{len(second)}:{second}".encode("utf-8")
-        ]
+        mock_server._poll_raw_bodies = [text_payload(first, second)]
         gateway = await connect.polling(event_hook={SocketPacketType.EVENT: events})
         gateway.read_in_background()
 
@@ -1162,10 +1168,22 @@ class TestPacketAndPayloadCodec:
                 "3:2안녕2:40".encode("utf-8"),
                 ["2안녕", "40"],
             ),  # In characters, not bytes
+            # An emoji counts as two, also when it's joined of several characters
+            ("3:2👋2:40".encode("utf-8"), ["2👋", "40"]),
+            ("9:2👨‍👩‍👧2:40".encode("utf-8"), ["2👨‍👩‍👧", "40"]),
             (b"1:2" * 20, ["2"] * 20),
             (b'11:42["e","x"]1:3', ['42["e","x"]', "3"]),
         ],
-        ids=["two", "long", "colon", "non_ascii", "many", "mixed"],
+        ids=[
+            "two",
+            "long",
+            "colon",
+            "non_ascii",
+            "emoji",
+            "joined_emoji",
+            "many",
+            "mixed",
+        ],
     )
     def test_text_payload_is_decoded(self, encoded, expected):
         """Test a payload of the text format (<length>:<packet>...) is decoded."""
@@ -1175,8 +1193,24 @@ class TestPacketAndPayloadCodec:
 
     @pytest.mark.parametrize(
         "encoded",
-        [b"12", b":2", b"x:2", b"-1:2", b"+1:2", b"1:22"],
-        ids=["no_colon", "no_length", "not_a_number", "negative", "signed", "trailing"],
+        [
+            b"12",
+            b":2",
+            b"x:2",
+            b"-1:2",
+            b"+1:2",
+            b"1:22",
+            "2:2👋2:40".encode("utf-8"),
+        ],
+        ids=[
+            "no_colon",
+            "no_length",
+            "not_a_number",
+            "negative",
+            "signed",
+            "trailing",
+            "splits_emoji",
+        ],
     )
     def test_malformed_text_payload_raises(self, encoded):
         """Test a text payload without a proper length fails instead of looping."""
