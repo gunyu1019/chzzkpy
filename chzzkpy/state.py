@@ -26,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import logging
 from typing import Callable, Any, TYPE_CHECKING, Optional
 
 from .enums import EnginePacketType, SocketPacketType
@@ -35,6 +36,8 @@ from .session import EventSubscribeMessage
 if TYPE_CHECKING:
     from .authorization import AccessToken
     from .http import ChzzkOpenAPISession
+
+_log = logging.getLogger(__name__)
 
 
 class ConnectionState:
@@ -58,6 +61,8 @@ class ConnectionState:
         self.event_parsers: dict[str, Callable[..., Any]] = dict()
 
         self.gateway_id: Optional[str] = None
+        # Whether the current connection has received its session key.
+        self._session_ready = False
 
         self.debug_mode = debug_mode
         self.access_token = access_token
@@ -117,7 +122,17 @@ class ConnectionState:
 
         event_func = self.event_parsers.get(event)
         if event_func is not None:
-            await event_func(*arguments)
+            try:
+                await event_func(*arguments)
+            except Exception as exc:
+                # Without its session key the connection is of no use: let it fail,
+                # or connect() would wait for the key forever.
+                if not self._session_ready:
+                    raise
+                # The connection is shared by every event (and account) on it,
+                # so an event that can't be handled is skipped.
+                _log.exception("Ignoring an invalid %s event", event)
+                self.dispatch("error", exc, *arguments)
 
         if not self.debug_mode:
             return
@@ -128,6 +143,7 @@ class ConnectionState:
     async def _handle_eio_connect(self, open_packet: dict[str, Any]):
         sid = open_packet["sid"]
         self.gateway_id = sid
+        self._session_ready = False
         if not self.debug_mode:
             return
         self.dispatch("engine_connect", sid)
@@ -157,6 +173,7 @@ class ConnectionState:
             session_id = event_data["sessionKey"]
             self.dispatch("connect", session_id)
             await self.call_handler("connect", session_id)
+            self._session_ready = True
         elif event_type == "subscribed":
             event_message = EventSubscribeMessage.model_validate(event_data)
             self.dispatch("permission_invoked", event_message)

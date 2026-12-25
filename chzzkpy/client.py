@@ -267,7 +267,8 @@ class BaseEventManager:
         * `on_disconnect`: Called with the session key when the connection of a session ends,
           either by itself (before reconnecting) or by `disconnect()`.
         * `on_donation`: Called when a listener donates
-        * `on_error`: Called when event raise exception
+        * `on_error`: Called when event raise exception,
+          or when a received event is invalid (with the exception and the raw data of the event).
 
         Example
         -------

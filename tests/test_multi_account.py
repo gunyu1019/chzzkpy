@@ -1198,6 +1198,66 @@ class TestMultiAccountClientSession:
         sent = [r["token"] for r in server.requests_to("/open/v1/chats/send")]
         assert sent == ["token-alice"]
 
+    @pytest.mark.parametrize(
+        ("event", "invalid"),
+        [
+            ("DONATION", {**donation_payload("channel-alice"), "donationType": "NEW"}),
+            (
+                "DONATION",
+                {**donation_payload("channel-alice"), "donatorChannelId": None},
+            ),
+            ("CHAT", {**chat_payload("channel-alice", "x"), "profile": None}),
+            ("SUBSCRIPTION", {}),
+            (
+                "SYSTEM",
+                {
+                    "type": "subscribed",
+                    "data": {"eventType": "NEW", "channelId": "channel-alice"},
+                },
+            ),
+            ("SYSTEM", {}),
+        ],
+        ids=[
+            "unknown_donation_type",
+            "null_donator",
+            "null_profile",
+            "empty_subscription",
+            "unknown_subscribed_event",
+            "empty_system",
+        ],
+    )
+    async def test_invalid_event_does_not_end_the_shared_session(
+        self, server, client, events, event, invalid
+    ):
+        """Test an event that can't be read is reported to on_error and skipped, and
+        both accounts keep receiving on the same connection."""
+        errors = asyncio.Queue()
+
+        @client.event
+        async def on_error(exc, *args):
+            await errors.put((exc, args))
+
+        alice = await client.get_user_client(server.add_account("alice"))
+        bob = await client.get_user_client(server.add_account("bob"))
+        await client.connect(addition_connect=True)
+        session = server.session_of(None)
+        await alice.subscribe(UserPermission.all(), session.key)
+        await bob.subscribe(UserPermission.all(), session.key)
+
+        await server.push(session, event, invalid)
+        await server.push(session, "CHAT", chat_payload("channel-alice", "to alice"))
+        await server.push(session, "CHAT", chat_payload("channel-bob", "to bob"))
+
+        received = [(await events.next("chat")).content for _ in range(2)]
+        assert sorted(received) == ["to alice", "to bob"]
+        exc, args = await asyncio.wait_for(errors.get(), timeout=2.0)
+        assert isinstance(exc, (ValueError, KeyError))
+        assert [json.loads(raw) for raw in args] == [invalid]
+        assert errors.empty()
+        # It's the same connection, not a new one.
+        assert server.sessions_of(None) == [session]
+        assert client._gateway[session.key].is_connected
+
     async def test_client_session_limit_is_ten(self, server, client):
         for _ in range(10):
             await client.connect(addition_connect=True)
@@ -1362,6 +1422,31 @@ class TestMultiAccountConcurrency:
             server.session_of("bob"), "CHAT", chat_payload("channel-bob", "still here")
         )
         assert (await events.next("chat")).content == "still here"
+        assert not alice.is_connected
+
+    async def test_connect_fails_when_the_session_key_is_unreadable(
+        self, server, client, monkeypatch
+    ):
+        """Test a broken "connected" event fails connect(), which would otherwise wait
+        forever for a session key, also after an earlier connection was ready."""
+        alice = await client.get_user_client(server.add_account("alice"))
+        await alice.connect(UserPermission(chat=True), addition_connect=True)
+        original_push = server.push
+
+        async def push(session, event, data):
+            if data.get("type") == "connected":
+                data = {"type": "connected", "data": {}}
+            await original_push(session, event, data)
+
+        monkeypatch.setattr(server, "push", push)
+
+        with pytest.raises(ChatConnectFailed) as error:
+            await asyncio.wait_for(
+                alice.connect(UserPermission(chat=True), addition_connect=True),
+                timeout=3.0,
+            )
+
+        assert isinstance(error.value.__cause__, KeyError)
         assert not alice.is_connected
 
     async def test_connect_fails_when_session_closes_before_ready(
