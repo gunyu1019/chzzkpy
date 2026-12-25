@@ -52,12 +52,15 @@ The first method is to use the :class:`generate_authorization_token_url<chzzkpy.
 
 .. code-block:: python
 
+    import secrets
+
     async def authentic_user():
-        authorization_url = client.generate_authorization_token_url(redirect_url="https://localhost", state="abcd12345")
+        state = secrets.token_urlsafe(32)  # It must not be guessable.
+        authorization_url = client.generate_authorization_token_url(redirect_url="https://localhost", state=state)
         print(f"Please login with this url: {authorization_url}")
         code = input("Please input response code: ")
 
-        user_client = await client.generate_user_client(code, "abcd12345")
+        user_client = await client.generate_user_client(code, state)
 
         # await user_client.fetch_self()
         print(user_client.channel_id)
@@ -105,18 +108,21 @@ To enable multiple channel connection, use the :class:`connect<chzzkpy.client.Cl
 
 .. code-block:: python
 
+    import secrets
+
     @client.event
     async def on_chat(message):
         await message.send("응답")
 
     async def main():
-        authorization_url = client.generate_authorization_token_url(redirect_url="https://localhost", state="abcd12345")
+        state = secrets.token_urlsafe(32)  # It must not be guessable.
+        authorization_url = client.generate_authorization_token_url(redirect_url="https://localhost", state=state)
         print(f"Please login with this url: {authorization_url}")
         code1 = input("Please input response code1: ")
         code2 = input("Please input response code2: ")
 
-        user_client1 = await client.generate_user_client(code1, "abcd12345")
-        user_client2 = await client.generate_user_client(code2, "abcd12345")
+        user_client1 = await client.generate_user_client(code1, state)
+        user_client2 = await client.generate_user_client(code2, state)
 
         await user_client1.connect(UserPermission.all(), addition_connect=True)
         await user_client2.connect(UserPermission.all()) 

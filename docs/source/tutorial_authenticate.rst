@@ -29,14 +29,17 @@ This is two methods to authenticate UserClient.
    
    .. code-block:: python
 
+        import secrets
+
+        state = secrets.token_urlsafe(32)  # It must not be guessable.
         authorization_url = client.generate_authorization_token_url(
           redirect_url="https://localhost:8080/", 
-          state="abcd12345"
+          state=state
         )
         print(f"Please login with this url: {authorization_url}")
         code = input("Please input response code: ")
 
-        user_client = await client.generate_user_client(code, "abcd12345")
+        user_client = await client.generate_user_client(code, state)
 
         # await user_client.fetch_self()
         print(user_client.channel_id)

@@ -32,11 +32,12 @@ v2.1.0 - Aug 1st, 2025
   .. code-block:: python
     
     # Before
-    authorization_url = client.generate_authorization_token_url(redirect_url="https://localhost", state="abcd12345")
+    state = secrets.token_urlsafe(32)  # It must not be guessable.
+    authorization_url = client.generate_authorization_token_url(redirect_url="https://localhost", state=state)
     print(f"Please login with this url: {authorization_url}")
     code = input("Please input response code: ")
 
-    user_client = await client.generate_user_client(code, "abcd12345")
+    user_client = await client.generate_user_client(code, state)
 
     # After (Recommended)
     user_client = await client.login()  # Open a temporary HTTP(s) server and open a web browser for authentication.

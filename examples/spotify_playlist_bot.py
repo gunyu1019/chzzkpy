@@ -2,6 +2,7 @@
 # pip install spotipy
 import spotipy
 import asyncio
+import secrets
 from typing import Any
 from pydantic import BaseModel
 
@@ -66,13 +67,14 @@ async def on_chat(message: Message):
 
 
 async def main():
+    state = secrets.token_urlsafe(32)  # It must not be guessable.
     authorization_url = chzzk_client.generate_authorization_token_url(
-        redirect_url="https://localhost", state="abcd12345"
+        redirect_url="https://localhost", state=state
     )
     print(f"Please login with this url: {authorization_url}")
     code = input("Please input response code: ")
 
-    user_client = await chzzk_client.generate_user_client(code, "abcd12345")
+    user_client = await chzzk_client.generate_user_client(code, state)
     await user_client.connect(UserPermission(chat=True))
 
 

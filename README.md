@@ -175,13 +175,16 @@ asyncio.run(main())
     이때는 `client.generate_authorization_token_url`와 `client.generate_user_client` 메소드를 이용하여 사용자 인증을 진행해야합니다.
 
     ```py
+    import secrets
+
     async def authentic_user():
         # OAuth2 로그인 방식과 동일하게 진행됩니다.
-        authorization_url = client.generate_authorization_token_url(redirect_url="https://localhost", state="abcd12345")
+        state = secrets.token_urlsafe(32)  # 추측할 수 없는 값을 사용해야 합니다.
+        authorization_url = client.generate_authorization_token_url(redirect_url="https://localhost", state=state)
         print(f"Please login with this url: {authorization_url}")
         code = input("Please input response code: ")
 
-        user_client = await client.generate_user_client(code, "abcd12345")
+        user_client = await client.generate_user_client(code, state)
 
         # API Scope에 "유저 정보 조회"가 있다면 로그인한 사용자의 채널을 조회할 수 있습니다.
         # await user_client.fetch_self()
@@ -209,6 +212,8 @@ asyncio.run(main())
     만약에 다중 채널을 연결할 경우, `connect` 메소드의 `addition_connect` 매개변수를 아래와 같이 사용하여 다중 연결을 할 수 있습니다.<br/>
 
     ```py
+    import secrets
+
     @client.event
     async def on_chat(message):
         # user_client1 에서 수신받은 채팅, user_client2 에서 수신받은 채팅 모두 수신이 가능합니다.
@@ -216,13 +221,14 @@ asyncio.run(main())
         await message.send("응답")
 
     async def main():
-        authorization_url = client.generate_authorization_token_url(redirect_url="https://localhost", state="abcd12345")
+        state = secrets.token_urlsafe(32)  # 추측할 수 없는 값을 사용해야 합니다.
+        authorization_url = client.generate_authorization_token_url(redirect_url="https://localhost", state=state)
         print(f"Please login with this url: {authorization_url}")
         code1 = input("Please input response code1: ")
         code2 = input("Please input response code2: ")
 
-        user_client1 = await client.generate_user_client(code1, "abcd12345")
-        user_client2 = await client.generate_user_client(code2, "abcd12345")
+        user_client1 = await client.generate_user_client(code1, state)
+        user_client2 = await client.generate_user_client(code2, state)
 
         await user_client1.connect(UserPermission.all(), addition_connect=True)
         await user_client2.connect(UserPermission.all()) 
