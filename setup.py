@@ -36,7 +36,9 @@ setup(
     long_description=open("README.md", encoding="UTF-8").read(),
     long_description_content_type="text/markdown",
     include_package_data=True,
-    install_requires=open("requirements.txt", encoding="UTF-8").read(),
+    # The version ranges, not the pins of requirements.txt: users must be able to
+    # install security updates of the dependencies.
+    install_requires=open("requirements.in", encoding="UTF-8").read(),
     classifiers=[
         "Development Status :: 5 - Production/Stable",
         "License :: OSI Approved :: MIT License",

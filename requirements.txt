@@ -4,20 +4,20 @@
 #
 #    pip-compile --output-file=requirements.txt requirements.in
 #
-ahttp-client==1.0.4
+ahttp-client==1.1.0
     # via -r requirements.in
-aiohappyeyeballs==2.6.1
+aiohappyeyeballs==2.7.1
     # via aiohttp
-aiohttp==3.12.13
+aiohttp==3.14.5
     # via
     #   -r requirements.in
     #   ahttp-client
-aiosignal==1.3.2
+aiosignal==1.4.0
     # via
     #   -r requirements.in
     #   ahttp-client
     #   aiohttp
-annotated-types==0.7.0
+annotated-types==0.8.0
     # via
     #   -r requirements.in
     #   pydantic
@@ -25,51 +25,51 @@ async-timeout==5.0.1
     # via
     #   -r requirements.in
     #   ahttp-client
-attrs==25.1.0
+attrs==26.1.0
     # via
     #   -r requirements.in
     #   ahttp-client
     #   aiohttp
-charset-normalizer==3.4.1
+charset-normalizer==3.5.3
     # via
     #   -r requirements.in
     #   ahttp-client
-frozenlist==1.5.0
+frozenlist==1.8.0
     # via
     #   -r requirements.in
     #   ahttp-client
     #   aiohttp
     #   aiosignal
-idna==3.10
+idna==3.22
     # via
     #   -r requirements.in
     #   ahttp-client
     #   yarl
-multidict==6.1.0
+multidict==7.3.0
     # via
     #   -r requirements.in
     #   ahttp-client
     #   aiohttp
     #   yarl
-propcache==0.4.1
+propcache==0.5.4
     # via
     #   aiohttp
     #   yarl
-pydantic==2.13.3
+pydantic==2.14.4
     # via -r requirements.in
-pydantic-core==2.46.3
+pydantic-core==2.50.5
     # via
     #   -r requirements.in
     #   pydantic
-typing-extensions==4.15.0
+typing-extensions==4.16.0
     # via
     #   -r requirements.in
     #   pydantic
     #   pydantic-core
     #   typing-inspection
-typing-inspection==0.4.2
+typing-inspection==0.4.5
     # via pydantic
-yarl==1.18.3
+yarl==1.25.1
     # via
     #   -r requirements.in
     #   ahttp-client
