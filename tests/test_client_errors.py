@@ -18,6 +18,7 @@ import asyncio
 import contextlib
 import datetime
 import logging
+import time
 import types
 from typing import Callable, Optional
 
@@ -1113,22 +1114,80 @@ def browser(monkeypatch):
 class TestLogin:
     LOGIN = {"remote_host": "127.0.0.1"}
 
+    @staticmethod
+    async def generated_state(browser) -> str:
+        """The state a login() without one opened the browser with. Its redirect isn't
+        sent by the fake browser, as the code of an unknown state can't be prepared."""
+
+        class HoldEverything:
+            def __contains__(self, _):
+                return True
+
+        browser.hold = HoldEverything()
+        known = set(browser.urls)
+        deadline = time.monotonic() + TIMEOUT
+        while not set(browser.urls) - known:
+            assert time.monotonic() < deadline, "The login never opened the browser."
+            await asyncio.sleep(0.01)
+        return (set(browser.urls) - known).pop()
+
+    async def test_default_state_differs_for_each_login(self, client, browser):
+        """Test a state seen in one login is of no use for forging the next redirect."""
+        states = []
+        for _ in range(3):
+            login = asyncio.ensure_future(
+                client.login(remote_port=find_free_port(), **self.LOGIN)
+            )
+            states.append(await self.generated_state(browser))
+            login.cancel()
+            await asyncio.wait({login}, timeout=TIMEOUT)
+
+        assert len(set(states)) == 3
+        assert all(len(state) >= 43 for state in states)  # 32 random bytes
+
+    async def test_forged_redirect_does_not_log_in_to_another_account(
+        self, server, client, browser
+    ):
+        """Test a redirect made by someone who can't see the state of the login, with a
+        valid code of their own account, is refused and the login goes on."""
+        server.add_account("alice")
+        server.add_account("mallory")
+        # The state every login() without one used to have.
+        server.add_code("mallory", "code-of-mallory", "chzzkpy_authorization")
+        login = asyncio.ensure_future(
+            client.login(remote_port=find_free_port(), **self.LOGIN)
+        )
+        state = await self.generated_state(browser)
+        server.add_code("alice", f"code-{state}", state)
+
+        reply = await browser.redirect(
+            state, code="code-of-mallory", state="chzzkpy_authorization"
+        )
+
+        assert reply == (200, "Invalid state code. Please try again!")
+        assert server.requests_to(TOKEN_PATH) == []
+        assert not login.done()
+
+        await browser.redirect(state)
+        user_client = await asyncio.wait_for(login, timeout=TIMEOUT)
+        assert user_client.channel_id == "channel-alice"
+
     async def test_login_returns_the_user_client_of_the_authorized_account(
         self, server, client, browser
     ):
         server.add_account("alice")
-        # The fake browser sends the code "code-<state>"; the default state is used.
-        server.add_code("alice", "code-chzzkpy_authorization", "chzzkpy_authorization")
         port = find_free_port()
+        login = asyncio.ensure_future(client.login(remote_port=port, **self.LOGIN))
+        state = await self.generated_state(browser)
+        server.add_code("alice", f"code-{state}", state)
 
-        user_client = await asyncio.wait_for(
-            client.login(remote_port=port, **self.LOGIN), timeout=TIMEOUT
-        )
+        await browser.redirect(state)
+        user_client = await asyncio.wait_for(login, timeout=TIMEOUT)
 
         assert client.user_client == [user_client]
         assert user_client.channel_id == "channel-alice"
         assert user_client.access_token.access_token.startswith("token-alice-issued-")
-        query = URL(browser.urls["chzzkpy_authorization"]).query
+        query = URL(browser.urls[state]).query
         assert query["clientId"] == CLIENT_ID
         assert query["redirectUri"] == f"http://127.0.0.1:{port}/"
         assert browser.replies == [(200, "Success to login!")]

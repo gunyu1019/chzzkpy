@@ -28,6 +28,7 @@ import aiohttp
 import datetime
 import logging
 import random
+import secrets
 
 from functools import partial, wraps
 from typing import Any, overload, TYPE_CHECKING
@@ -614,7 +615,8 @@ class Client(BaseEventManager):
         Parameters
         ----------
         state: Optional[str]
-            A code used in the authentication process.
+            A code used in the authentication process, by default a random one for each login.
+            It proves that the redirect belongs to this login, so it must not be guessable.
         redirect_url: Optional[str]
             A redirect_url used in the authentication process.
         remote_host : str
@@ -645,7 +647,8 @@ class Client(BaseEventManager):
             success_response=success_response,
         )
 
-        state = state or "chzzkpy_authorization"  # Temporatry Code
+        # A state others can guess lets them log this client in to their own account.
+        state = state or secrets.token_urlsafe(32)
         access_token = await oauth2_client.process_oauth2(state, redirect_url)
         user_client = await self.get_user_client(access_token)
         return user_client
