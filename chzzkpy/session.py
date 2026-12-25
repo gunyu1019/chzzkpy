@@ -22,11 +22,15 @@ SOFTWARE.
 """
 
 from typing import Literal
+
+from pydantic import Field
+
 from .base_model import ChzzkModel
 
 
 class SessionKey(ChzzkModel):
-    url: str
+    # The url carries the auth token of the session, so it is left out of `repr()`.
+    url: str = Field(repr=False)
 
 
 class EventSubscribeMessage(ChzzkModel):

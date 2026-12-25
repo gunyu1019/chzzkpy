@@ -22,12 +22,16 @@ SOFTWARE.
 """
 
 from typing import Optional
+
+from pydantic import Field
+
 from .base_model import ChzzkModel
 
 
 class AccessToken(ChzzkModel):
-    access_token: str
-    refresh_token: str
+    # Left out of `repr()`, so that printing or logging an instance does not leak them.
+    access_token: str = Field(repr=False)
+    refresh_token: str = Field(repr=False)
     token_type: str = "Bearer"
     expires_in: int
     scope: Optional[str] = None

@@ -61,6 +61,8 @@ from .session import SessionKey
 
 _log = logging.getLogger(__name__)
 
+_REDIRECT_STATUSES = (301, 302, 303, 307, 308)
+
 
 class ChzzkOpenAPISession(Session):
     def __init__(
@@ -100,10 +102,12 @@ class ChzzkOpenAPISession(Session):
                 request.headers["Client-Secret"] = self.client_secret
 
         request.headers["Content-Type"] = "application/json"
+        # A redirect would send the client secret and the tokens to wherever it points.
+        request.request_kwargs["allow_redirects"] = False
         return request, path
 
     async def after_request(self, response: aiohttp.ClientResponse):
-        if response.status < 400:
+        if response.status < 400 and response.status not in _REDIRECT_STATUSES:
             return response
 
         try:

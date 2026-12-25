@@ -67,6 +67,7 @@ class MockOpenAPIServer:
         self.status = 200
         self.reason: Optional[str] = None
         self.content_type: Optional[str] = None
+        self.location: Optional[str] = None
         self.raw = b""
         self.reply(200, payload={"code": 200, "message": None, "content": None})
 
@@ -147,6 +148,8 @@ class MockOpenAPIServer:
             kwargs["content_type"] = self.content_type
         if self.reason is not None:
             kwargs["reason"] = self.reason
+        if self.location is not None:
+            kwargs["headers"] = {"Location": self.location + request.path}
         return web.Response(status=self.status, body=self.raw, **kwargs)
 
 
@@ -187,6 +190,15 @@ async def http(server):
     instance = await open_session(server)
     yield instance
     await instance.close()
+
+
+@pytest_asyncio.fixture
+async def other_server():
+    """Another host, which must never see the credentials."""
+    instance = MockOpenAPIServer()
+    await instance.start()
+    yield instance
+    await instance.stop()
 
 
 # Endpoints that need the token of a user, with different methods and kinds of arguments.
@@ -598,6 +610,53 @@ class TestRequestIsolation:
         for path in ("/open/v1/channels", "/open/v1/categories/search"):
             assert_client_credentials(by_path[path])
             assert_no_user_credentials(by_path[path])
+
+
+@pytest.mark.asyncio
+class TestRedirects:
+    """A redirect must not carry the client secret or a token to another host."""
+
+    @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+    @pytest.mark.parametrize(
+        "call",
+        [
+            pytest.param(lambda http: http.generate_client_session(), id="client"),
+            pytest.param(
+                lambda http: http.get_user_self(token=make_token("a")), id="user"
+            ),
+            pytest.param(
+                lambda http: http.generate_access_token(
+                    grant_type="refresh_token",
+                    client_id=CLIENT_ID,
+                    client_secret=CLIENT_SECRET,
+                    refresh_token="refresh-a",
+                ),
+                id="refresh_token_in_body",
+            ),
+        ],
+    )
+    async def test_redirect_is_raised_instead_of_followed(
+        self, server, other_server, http, call, status
+    ):
+        server.reply(status)
+        server.location = other_server.url
+
+        with pytest.raises(HTTPException, match=str(status)):
+            await call(http)
+
+        assert len(server.requests) == 1
+        assert other_server.requests == []
+
+    async def test_session_is_usable_after_a_redirect(self, server, http):
+        server.reply(302)
+        server.location = "http://127.0.0.1:1"
+        with pytest.raises(HTTPException):
+            await http.get_user_self(token=make_token("a"))
+
+        server.location = None
+        server.reply(200, payload={"code": 200, "message": None, "content": None})
+
+        assert (await http.get_user_self(token=make_token("a"))).code == 200
 
 
 @pytest.mark.asyncio
